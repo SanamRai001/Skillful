@@ -36,6 +36,7 @@ import { useLeaveGuard } from '@/lib/useLeaveGuard.tsx';
 import { strings } from '@/strings.ts';
 import { buildUpload } from './buildUpload.ts';
 import { CodeEditor } from './CodeEditor.tsx';
+import { ImportDropzone } from './ImportDropzone.tsx';
 import {
   clearDraft,
   draftsFrozen,
@@ -275,6 +276,15 @@ function SkillEditor({
     setDirty(true);
   }
 
+  function applyImport(imported: { files: DraftFile[]; name: string }) {
+    setFiles(imported.files);
+    setReupload([]);
+    setSelected(SKILL_MD);
+    if (imported.name !== '') setSlugInput(imported.name);
+    setSlugError(null);
+    setDirty(true);
+  }
+
   function removeFile(path: string) {
     setFiles((prev) => prev.filter((f) => f.path !== path));
     if (selected === path) setSelected(SKILL_MD);
@@ -480,6 +490,8 @@ function SkillEditor({
           </CardHeader>
         </Card>
       )}
+
+      {isNew && <ImportDropzone onImport={applyImport} />}
 
       {isNew && (
         <div className="flex max-w-md flex-col gap-2">

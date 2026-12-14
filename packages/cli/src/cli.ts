@@ -1,4 +1,5 @@
 import { UsageError } from './args.ts';
+import { addCommand } from './commands/add.ts';
 import { importCommand } from './commands/import.ts';
 import { installCommand } from './commands/install.ts';
 import { listCommand } from './commands/list.ts';
@@ -18,6 +19,8 @@ const USAGE = `usage: skills-registry <command> [options]
   list [--folder <slug>]          list active skills
   search <query> [--folder <slug>]
                                   search active skills
+  add <folder|file.md> [--folder <slug>] [--dry-run]
+                                  add skills from this machine
   import <source> [--skill <name>]... [--folder <slug>] [--ref <ref>] [--dry-run]
                                   import skills from a public GitHub repository
   update <slug> [<source>] [--dry-run]
@@ -41,6 +44,7 @@ const COMMANDS: Record<string, Command> = {
   logout: logoutCommand,
   list: listCommand,
   search: searchCommand,
+  add: addCommand,
   import: importCommand,
   update: updateCommand,
   install: installCommand,

@@ -384,6 +384,13 @@ export const strings = {
     pathExists: 'A file with this path already exists',
     uploadFiles: 'Upload files',
     uploadFolder: 'Upload to folder',
+    importTitle: 'Already have a skill? Bring it in',
+    importHint:
+      'Drop a .md or .zip file here, or choose one. Nothing is saved until you press Save.',
+    chooseFile: 'Choose file',
+    chooseFolder: 'Choose folder',
+    imported: (count: number) =>
+      `Loaded ${count} ${count === 1 ? 'file' : 'files'}. Check them below, then save.`,
     uploadFolderPlaceholder: 'assets (optional)',
     remove: (path: string) => `Remove ${path}`,
     removeLabel: 'Remove',
