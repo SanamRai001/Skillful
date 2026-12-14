@@ -96,6 +96,13 @@ async function put<T>(path: string, body?: unknown, schema?: ZodType<T>) {
   return withJson('PUT', path, body, schema);
 }
 
+function del<T>(path: string, schema: ZodType<T>): Promise<T>;
+function del(path: string): Promise<void>;
+async function del<T>(path: string, schema?: ZodType<T>) {
+  const res = await send('DELETE', path);
+  return schema ? parse(res, schema) : undefined;
+}
+
 /**
  * Typed REST client. JSON answers are validated with the given `@skills/contracts` schema;
  * any failure is an `ApiError` (see errors.ts). Calls without a schema expect no body.
@@ -110,9 +117,7 @@ export const api = {
   },
   post,
   put,
-  async delete(path: string): Promise<void> {
-    await send('DELETE', path);
-  },
+  delete: del,
   /** Multipart request; the browser sets the `multipart/form-data` boundary itself. */
   async upload<T>(
     method: 'POST' | 'PUT',

@@ -1,7 +1,7 @@
 import { FolderStatus, type FolderSummary } from '@skills/contracts';
 import { FolderIcon, PlusIcon } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router';
-import { useArchiveFolder, useFolders, useRestoreFolder } from '@/api/queries.ts';
+import { useArchiveFolder, useDeleteFolder, useFolders, useRestoreFolder } from '@/api/queries.ts';
 import { ConfirmDialog } from '@/components/ConfirmDialog.tsx';
 import { EmptyState } from '@/components/EmptyState.tsx';
 import { ErrorAlert } from '@/components/ErrorAlert.tsx';
@@ -26,6 +26,7 @@ const STATUSES = FolderStatus.options;
 function FolderRow({ folder }: { folder: FolderSummary }) {
   const archive = useArchiveFolder(folder.slug);
   const restore = useRestoreFolder(folder.slug);
+  const remove = useDeleteFolder(folder.slug);
   const archived = folder.status === 'archived';
   const slug = encodeURIComponent(folder.slug);
   const skillsLink = archived ? `/skills?folder=${slug}&status=archived` : `/skills?folder=${slug}`;
@@ -50,20 +51,37 @@ function FolderRow({ folder }: { folder: FolderSummary }) {
             {t.edit}
           </Link>
           {archived ? (
-            <ConfirmDialog
-              trigger={
-                <Button variant="outline" size="sm">
-                  {t.restore}
-                </Button>
-              }
-              title={t.restoreTitle(folder.name)}
-              description={t.restoreDescription}
-              confirmLabel={t.restore}
-              onConfirm={async () => {
-                await restore.mutateAsync();
-                notify.success(t.restoredToast);
-              }}
-            />
+            <>
+              <ConfirmDialog
+                trigger={
+                  <Button variant="outline" size="sm">
+                    {t.restore}
+                  </Button>
+                }
+                title={t.restoreTitle(folder.name)}
+                description={t.restoreDescription}
+                confirmLabel={t.restore}
+                onConfirm={async () => {
+                  await restore.mutateAsync();
+                  notify.success(t.restoredToast);
+                }}
+              />
+              <ConfirmDialog
+                trigger={
+                  <Button variant="destructive" size="sm">
+                    {t.delete}
+                  </Button>
+                }
+                title={t.deleteTitle(folder.name)}
+                description={t.deleteDescription(folder.skills.archived)}
+                confirmLabel={t.delete}
+                destructive
+                onConfirm={async () => {
+                  await remove.mutateAsync();
+                  notify.success(t.deletedToast(folder.name));
+                }}
+              />
+            </>
           ) : (
             <ConfirmDialog
               trigger={

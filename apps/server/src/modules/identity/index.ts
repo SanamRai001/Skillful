@@ -26,6 +26,7 @@ export { IdentityError } from './domain/user.ts';
 export type { IdentityErrorCode, Principal, Role } from './domain/user.ts';
 export { Argon2Hasher } from './infrastructure/crypto.ts';
 export { createPgIdentity } from './infrastructure/compose.ts';
+export { createInMemoryIdentity } from './infrastructure/in-memory-identity.ts';
 export {
   DEFAULT_GROUPS_CLAIM,
   DEFAULT_OIDC_SCOPES,

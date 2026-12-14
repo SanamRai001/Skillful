@@ -19,6 +19,8 @@ export { createCatalogSubagentReader } from './infrastructure/catalog-subagent-r
 export { OpenAiCompatibleEmbedder } from './infrastructure/openai-compatible-embedder.ts';
 export { TransformersEmbedder } from './infrastructure/transformers-embedder.ts';
 
+export { createInMemorySearch, DisabledEmbedder } from './infrastructure/in-memory-search.ts';
+
 export function createPgSearch(sql: Sql): Pick<SearchDeps, 'index'> {
   return { index: new PgSearchIndex(sql) };
 }

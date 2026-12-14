@@ -133,8 +133,10 @@ export function LoginPage() {
   const [params] = useSearchParams();
   const next = safeNext(params.get('next'));
 
-  // Signed in (already, or by the submit below): go where the visitor was heading.
-  if (status === 'signed-in') return <Navigate to={next} replace />;
+  // Signed in (already, or by the submit below), or running in auth-free local mode.
+  if (status === 'signed-in' || config.data?.method === 'none') {
+    return <Navigate to={next} replace />;
+  }
   if (status === 'loading') return null;
 
   let body;

@@ -1,9 +1,17 @@
 import { useState } from 'react';
-import { FolderInputIcon, HistoryIcon, PencilIcon } from 'lucide-react';
+import {
+  CopyIcon,
+  DownloadIcon,
+  FolderInputIcon,
+  HistoryIcon,
+  PencilIcon,
+  Trash2Icon,
+} from 'lucide-react';
 import type { SkillSource } from '@skills/contracts';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { isApiError } from '@/api/errors.ts';
-import { useSkill } from '@/api/queries.ts';
+import { useDeleteSkill, useSkill } from '@/api/queries.ts';
+import { ConfirmDialog } from '@/components/ConfirmDialog.tsx';
 import { EmptyState } from '@/components/EmptyState.tsx';
 import { ErrorAlert } from '@/components/ErrorAlert.tsx';
 import { PageSkeleton } from '@/components/PageSkeleton.tsx';
@@ -11,6 +19,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { withoutFrontMatter } from '@/lib/frontMatter.ts';
 import { formatDateTime, formatRelative } from '@/lib/format.ts';
+import { notify } from '@/lib/notify.ts';
 import { parseVersion } from '@/lib/versionParam.ts';
 import { strings } from '@/strings.ts';
 import { ArchiveButton } from './ArchiveButton.tsx';
@@ -52,9 +61,11 @@ function SourceLine({ source, commit }: { source: SkillSource; commit: string | 
  */
 export function SkillPage() {
   const { slug = '' } = useParams();
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const version = parseVersion(params.get('version'));
   const skill = useSkill(slug, version);
+  const remove = useDeleteSkill(slug);
   const [moving, setMoving] = useState(false);
 
   if (skill.isError) {
@@ -85,16 +96,35 @@ export function SkillPage() {
     });
   }
 
+  async function copyMarkdown() {
+    try {
+      await navigator.clipboard.writeText(data.skillMd);
+      notify.success(strings.copy.copied);
+    } catch {
+      notify.error(strings.copy.failed);
+    }
+  }
+
+  function exportMarkdown() {
+    const blob = new Blob([data.skillMd], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${data.slug}-SKILL.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <header className="flex flex-col gap-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl font-semibold break-words">{data.name}</h1>
+              <h1 className="text-2xl font-semibold tracking-tight break-words">{data.name}</h1>
               {archived && <Badge variant="secondary">{strings.skill.archivedBadge}</Badge>}
             </div>
-            <p className="flex flex-wrap gap-x-3 text-sm text-muted-foreground">
+            <p className="flex flex-wrap gap-x-3 text-sm text-muted-foreground tabular-nums">
               <Link
                 to={`/skills?folder=${encodeURIComponent(data.folder.slug)}${archived ? '&status=archived' : ''}`}
                 className="underline-offset-2 hover:underline"
@@ -109,6 +139,14 @@ export function SkillPage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" onClick={() => void copyMarkdown()}>
+              <CopyIcon aria-hidden />
+              {strings.skill.copyMarkdown}
+            </Button>
+            <Button type="button" variant="outline" onClick={exportMarkdown}>
+              <DownloadIcon aria-hidden />
+              {strings.skill.exportMarkdown}
+            </Button>
             {!archived && (
               <Link to={`${base}/edit`} className={buttonVariants({ variant: 'outline' })}>
                 <PencilIcon aria-hidden />
@@ -126,6 +164,25 @@ export function SkillPage() {
               </Button>
             )}
             <ArchiveButton slug={data.slug} archived={archived} folder={data.folder} />
+            {archived && (
+              <ConfirmDialog
+                trigger={
+                  <Button type="button" variant="destructive">
+                    <Trash2Icon aria-hidden />
+                    {strings.skill.delete}
+                  </Button>
+                }
+                title={strings.skill.deleteTitle(data.name)}
+                description={strings.skill.deleteDescription}
+                confirmLabel={strings.skill.delete}
+                destructive
+                onConfirm={async () => {
+                  await remove.mutateAsync();
+                  notify.success(strings.skill.deleted);
+                  void navigate('/skills?status=archived', { replace: true });
+                }}
+              />
+            )}
           </div>
         </div>
         {data.source !== null && <SourceLine source={data.source} commit={data.sourceCommit} />}

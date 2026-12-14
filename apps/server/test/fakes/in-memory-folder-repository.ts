@@ -96,6 +96,32 @@ export class InMemoryFolderRepository implements FolderRepository, FolderLookup 
     this.subagents.outbox.push(...subagentEvents.flat());
     this.rows.set(folder.id, copy(folder));
   }
+
+  async deleteWithArchived(
+    folderId: string,
+  ): Promise<{ deletedSkills: number; deletedSubagents: number }> {
+    const row = this.rows.get(folderId);
+    if (!row) throw new CatalogError('folder_not_found', `folder ${folderId} not found`);
+    if (row.status !== 'archived') {
+      throw new CatalogError(
+        'not_archived',
+        `folder "${row.slug.value}" must be archived before deleting`,
+      );
+    }
+    if (
+      this.skills.activeIdsIn(folderId).length > 0 ||
+      this.subagents.activeIdsIn(folderId).length > 0
+    ) {
+      throw new CatalogError(
+        'not_archived',
+        `folder "${row.slug.value}" still contains active items`,
+      );
+    }
+    const deletedSkills = this.skills.deleteInFolder(folderId);
+    const deletedSubagents = this.subagents.deleteInFolder(folderId);
+    this.rows.delete(folderId);
+    return { deletedSkills, deletedSubagents };
+  }
 }
 
 const sameIds = (locked: string[], given: { id: string }[]) =>

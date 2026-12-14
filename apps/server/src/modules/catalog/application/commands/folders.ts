@@ -166,3 +166,30 @@ export async function restoreFolder(
   await deps.audit.record({ actorId: cmd.actorId, action: 'folder.restore', target: cmd.slug });
   return ok(undefined);
 }
+
+/** Permanently deletes an archived folder and any archived skills and subagents inside it. */
+export async function deleteFolder(
+  deps: CatalogDeps,
+  cmd: { slug: string; actorId: string },
+): Promise<Result<{ deletedSkills: number; deletedSubagents: number }, CatalogError>> {
+  const folder = await loadFolder(deps.folders, cmd.slug);
+  if (!folder.ok) return folder;
+  if (folder.value.status !== 'archived') {
+    return err(
+      new CatalogError('not_archived', `folder "${cmd.slug}" must be archived before deleting`),
+    );
+  }
+  try {
+    const counts = await deps.folders.deleteWithArchived(folder.value.id);
+    await deps.audit.record({
+      actorId: cmd.actorId,
+      action: 'folder.delete',
+      target: cmd.slug,
+      meta: counts,
+    });
+    return ok(counts);
+  } catch (cause) {
+    if (cause instanceof CatalogError) return err(cause);
+    throw cause;
+  }
+}

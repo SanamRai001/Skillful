@@ -9,15 +9,35 @@ import type { IdentityDeps } from '../../application/ports.ts';
 const SESSION_COOKIE = 'sr_session';
 const MAX_SESSION_ID_LENGTH = 64;
 
-const cookieOptions = (secure: boolean) =>
-  ({ httpOnly: true, sameSite: 'Strict', path: '/', secure }) as const;
-
-export function setSessionCookie(c: Context, sessionId: string, secure: boolean): void {
-  setCookie(c, SESSION_COOKIE, sessionId, cookieOptions(secure));
+function isHttpsRequest(c: Context, secure: boolean): boolean {
+  if (secure) return true;
+  const forwardedProto = c.req.header('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
+  if (forwardedProto === 'https') return true;
+  const origin = c.req.header('origin');
+  return origin !== undefined && origin.startsWith('https://');
 }
 
-export function clearSessionCookie(c: Context, secure: boolean): void {
-  deleteCookie(c, SESSION_COOKIE, cookieOptions(secure));
+function sessionCookieOptions(c: Context, secure: boolean, allowCrossSite: boolean) {
+  if (!allowCrossSite) {
+    return { httpOnly: true, sameSite: 'Strict', path: '/', secure } as const;
+  }
+  if (isHttpsRequest(c, secure)) {
+    return { httpOnly: true, sameSite: 'None', path: '/', secure: true } as const;
+  }
+  return { httpOnly: true, sameSite: 'Lax', path: '/', secure: false } as const;
+}
+
+export function setSessionCookie(
+  c: Context,
+  sessionId: string,
+  secure: boolean,
+  allowCrossSite = false,
+): void {
+  setCookie(c, SESSION_COOKIE, sessionId, sessionCookieOptions(c, secure, allowCrossSite));
+}
+
+export function clearSessionCookie(c: Context, secure: boolean, allowCrossSite = false): void {
+  deleteCookie(c, SESSION_COOKIE, sessionCookieOptions(c, secure, allowCrossSite));
 }
 
 const LOGIN_COOKIE = 'sr_login';

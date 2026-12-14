@@ -13,7 +13,7 @@ import type { AppEnv } from '../../../../platform/http/env.ts';
 import { unwrap } from '../../../../platform/http/errors.ts';
 import { readJson, readQuery } from '../../../../platform/http/request.ts';
 import { limitBody } from '../../../../platform/http/security.ts';
-import { archiveSkill, restoreSkill } from '../../application/commands/archive.ts';
+import { archiveSkill, deleteSkill, restoreSkill } from '../../application/commands/archive.ts';
 import { createSkill } from '../../application/commands/create-skill.ts';
 import { moveSkill } from '../../application/commands/move-skill.ts';
 import { publishVersion } from '../../application/commands/publish-version.ts';
@@ -158,6 +158,15 @@ export function skillRoutes(deps: CatalogDeps, search: SearchSlugs, logins: Logi
         await restoreSkill(deps, {
           slug: c.req.param('slug'),
           ...(folder === undefined ? {} : { folder }),
+          actorId: c.get('principal').userId,
+        }),
+      );
+      return c.body(null, 204);
+    })
+    .delete('/:slug', async (c) => {
+      unwrap(
+        await deleteSkill(deps, {
+          slug: c.req.param('slug'),
           actorId: c.get('principal').userId,
         }),
       );

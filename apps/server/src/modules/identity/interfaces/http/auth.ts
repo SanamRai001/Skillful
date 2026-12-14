@@ -24,6 +24,10 @@ import {
 
 export type AuthRouteOptions = {
   cookieSecure: boolean;
+  /** Uses SameSite=None over HTTPS (or Lax over HTTP) so sessions work inside preview iframes. */
+  allowCrossSiteCookie?: boolean;
+  /** True in local no-auth mode: `/api/auth/config` reports `method: 'none'`. */
+  noAuth?: boolean;
   /**
    * The SSO routes answer every outcome with a redirect to the login page, so an unexpected
    * error is logged here (without its message) and the page gets the fixed code `internal`.
@@ -98,13 +102,14 @@ export function authRoutes(deps: IdentityDeps, opts: AuthRouteOptions) {
         return c.redirect(loginErrorUrl('internal'), 302);
       }
       if (!r.ok) return c.redirect(loginErrorUrl(r.error.code), 302);
-      setSessionCookie(c, r.value.sessionId, opts.cookieSecure);
+      setSessionCookie(c, r.value.sessionId, opts.cookieSecure, opts.allowCrossSiteCookie ?? false);
       return c.redirect(r.value.returnTo, 302);
     });
 
   return new Hono<AppEnv>()
     .get('/config', (c) => {
-      const body: AuthConfigResponse = { method: deps.sso ? 'sso' : 'password' };
+      const method = opts.noAuth ? 'none' : deps.sso ? 'sso' : 'password';
+      const body: AuthConfigResponse = { method };
       return c.json(body);
     })
     .route('/sso', ssoRoutes)
@@ -119,13 +124,13 @@ export function authRoutes(deps: IdentityDeps, opts: AuthRouteOptions) {
             : r.error;
         return domainErrorResponse(c, e);
       }
-      setSessionCookie(c, r.value.sessionId, opts.cookieSecure);
+      setSessionCookie(c, r.value.sessionId, opts.cookieSecure, opts.allowCrossSiteCookie ?? false);
       return c.body(null, 204);
     })
     .post('/logout', async (c) => {
       const sessionId = sessionIdOf(c);
       if (sessionId) await logout(deps, { sessionId });
-      clearSessionCookie(c, opts.cookieSecure);
+      clearSessionCookie(c, opts.cookieSecure, opts.allowCrossSiteCookie ?? false);
       return c.body(null, 204);
     })
     .get('/me', (c) => {

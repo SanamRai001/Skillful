@@ -10,17 +10,18 @@ import { errorResponse } from './errors.ts';
  * CSP without inline scripts or styles; the UI is served from the same origin and inserts no
  * <style> element (ADR 0006), so there is no style-src-elem exception.
  */
-export const securityHeaders = (): MiddlewareHandler =>
+export const securityHeaders = (opts: { allowIframe?: boolean } = {}): MiddlewareHandler =>
   secureHeaders({
     contentSecurityPolicy: {
       defaultSrc: ["'self'"],
       scriptSrc: ["'self'"],
       styleSrc: ["'self'"],
       imgSrc: ["'self'", 'data:'],
-      frameAncestors: ["'none'"],
+      ...(opts.allowIframe ? {} : { frameAncestors: ["'none'"] }),
     },
     referrerPolicy: 'no-referrer',
     xContentTypeOptions: 'nosniff',
+    ...(opts.allowIframe ? { xFrameOptions: false } : {}),
   });
 
 const DEFAULT_BODY_LIMIT = 1_048_576;
@@ -92,18 +93,35 @@ const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
  * requests (`isTokenRequest`): a browser cannot attach an Authorization header cross-site
  * without a CORS preflight, which the server never grants (ADR 0008).
  */
+function matchesRequestHost(c: Context, origin: string): boolean {
+  const host =
+    c.req.header('x-forwarded-host')?.split(',')[0]?.trim().toLowerCase() ||
+    c.req.header('host')?.trim().toLowerCase();
+  if (!host) return false;
+  try {
+    const parsed = new URL(origin);
+    return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.host === host;
+  } catch {
+    return false;
+  }
+}
+
 export function csrf(
   publicUrl: string,
-  opts: { isTokenRequest: (c: Context) => boolean },
+  opts: { isTokenRequest: (c: Context) => boolean; allowDynamicOrigin?: boolean },
 ): MiddlewareHandler {
   const expected = new URL(publicUrl).origin;
   return async (c, next) => {
     const path = c.req.path;
     const isApi = path === '/api' || path.startsWith('/api/');
+    const origin = c.req.header('origin');
+    const matchesDynamic =
+      opts.allowDynamicOrigin === true && origin !== undefined && matchesRequestHost(c, origin);
     if (
       isApi &&
       UNSAFE_METHODS.has(c.req.method) &&
-      c.req.header('origin') !== expected &&
+      origin !== expected &&
+      !matchesDynamic &&
       !opts.isTokenRequest(c)
     ) {
       return errorResponse(c, 'csrf', 'cross-origin request rejected');

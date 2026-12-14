@@ -282,3 +282,25 @@ export async function moveSubagent(
   });
   return ok(undefined);
 }
+
+/** Permanently deletes an already-archived subagent. Active subagents must be archived first. */
+export async function deleteSubagent(
+  deps: CatalogDeps,
+  cmd: { slug: string; actorId: string },
+): Promise<Result<void, CatalogError>> {
+  const subagent = await loadSubagent(deps.subagents, cmd.slug);
+  if (!subagent.ok) return subagent;
+  if (subagent.value.status !== 'archived') {
+    return err(
+      new CatalogError('not_archived', `subagent "${cmd.slug}" must be archived before deleting`),
+    );
+  }
+  await deps.subagents.delete(subagent.value.id);
+  await deps.audit.record({
+    actorId: cmd.actorId,
+    action: 'subagent.delete',
+    target: cmd.slug,
+    meta: { version: subagent.value.currentVersion },
+  });
+  return ok(undefined);
+}

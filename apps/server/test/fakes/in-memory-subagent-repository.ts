@@ -111,6 +111,21 @@ export class InMemorySubagentRepository implements SubagentRepository {
     this.outbox.push(...events);
   }
 
+  async delete(id: string): Promise<void> {
+    this.rows.delete(id);
+  }
+
+  deleteInFolder(folderId: string): number {
+    let count = 0;
+    for (const [id, row] of this.rows) {
+      if (row.folderId === folderId) {
+        this.rows.delete(id);
+        count++;
+      }
+    }
+    return count;
+  }
+
   /** Throws what PgSubagentRepository's save would, before anything is written. */
   check(subagent: Subagent, events: DomainEvent[]): void {
     const created = isNewVersion(subagent, events);

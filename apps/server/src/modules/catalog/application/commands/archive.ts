@@ -1,5 +1,5 @@
 import { err, ok, type Result } from '../../../../shared-kernel/index.ts';
-import type { CatalogError } from '../../domain/errors.ts';
+import { CatalogError } from '../../domain/errors.ts';
 import type { Folder } from '../../domain/folder.ts';
 import type { CatalogDeps } from '../deps.ts';
 import { loadSkill } from '../queries/load.ts';
@@ -66,5 +66,27 @@ export async function restoreSkill(
       meta: moved.value,
     });
   }
+  return ok(undefined);
+}
+
+/** Permanently deletes an already-archived skill. Active skills must be archived first. */
+export async function deleteSkill(
+  deps: CatalogDeps,
+  cmd: Cmd,
+): Promise<Result<void, CatalogError>> {
+  const skill = await loadSkill(deps.skills, cmd.slug);
+  if (!skill.ok) return skill;
+  if (skill.value.status !== 'archived') {
+    return err(
+      new CatalogError('not_archived', `skill "${cmd.slug}" must be archived before deleting`),
+    );
+  }
+  await deps.skills.delete(skill.value.id);
+  await deps.audit.record({
+    actorId: cmd.actorId,
+    action: 'skill.delete',
+    target: cmd.slug,
+    meta: { version: skill.value.currentVersion },
+  });
   return ok(undefined);
 }

@@ -147,6 +147,15 @@ export class PgSkillRepository implements SkillRepository {
     }
   }
 
+  async delete(id: string): Promise<void> {
+    await this.sql.begin(async (tx) => {
+      await tx`delete from catalog.version_files where skill_id = ${id}`;
+      await tx`delete from catalog.skill_sources where skill_id = ${id}`;
+      await tx`delete from catalog.skill_versions where skill_id = ${id}`;
+      await tx`delete from catalog.skills where id = ${id} and status = 'archived'`;
+    });
+  }
+
   private translate(cause: unknown, skill: Skill): unknown {
     if (cause instanceof postgres.PostgresError && cause.code === UNIQUE_VIOLATION) {
       if (cause.constraint_name === 'skills_slug_key') {

@@ -39,3 +39,9 @@ export const ArchiveFolderResponse = z.object({
   archivedSubagents: z.number().int(),
 });
 export type ArchiveFolderResponse = z.infer<typeof ArchiveFolderResponse>;
+
+export const DeleteFolderResponse = z.object({
+  deletedSkills: z.number().int(),
+  deletedSubagents: z.number().int(),
+});
+export type DeleteFolderResponse = z.infer<typeof DeleteFolderResponse>;

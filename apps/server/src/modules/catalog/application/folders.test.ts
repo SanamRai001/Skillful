@@ -218,6 +218,7 @@ describe('moveSkill', () => {
         save: async () => {
           throw new CatalogError('version_conflict', 'lost');
         },
+        delete: (i) => skills.delete(i),
       },
     };
     const r = await moveSkill(racing, { slug: 'a', folder: 'devops', actorId: 'u' });
@@ -241,6 +242,7 @@ const flaky = (failures: number): FolderRepository => {
       }
       return folders.archiveWithSkills(f, s, a);
     },
+    deleteWithArchived: (id) => folders.deleteWithArchived(id),
   };
 };
 

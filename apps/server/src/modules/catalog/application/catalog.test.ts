@@ -44,6 +44,7 @@ const wrap = (o: Partial<SkillRepository>): SkillRepository => ({
   listSummaries: (f) => repo.listSummaries(f),
   listActiveInFolder: (i) => repo.listActiveInFolder(i),
   save: (k, b) => repo.save(k, b),
+  delete: (i) => repo.delete(i),
   ...o,
 });
 

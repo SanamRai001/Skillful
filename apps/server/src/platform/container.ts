@@ -1,6 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import { type CatalogDeps, createPgCatalog, nodeHasher } from '../modules/catalog/index.ts';
+import { type AgentsDeps, createLocalAgents } from '../modules/agents/index.ts';
 import {
+  type CatalogDeps,
+  createFileCatalog,
+  createInMemoryCatalog,
+  createPgCatalog,
+  createSkill,
+  createSubagent,
+  nodeHasher,
+} from '../modules/catalog/index.ts';
+import { createLocalPlugins, type PluginsDeps } from '../modules/plugins/index.ts';
+import {
+  createInMemoryIdentity,
   createPgIdentity,
   type IdentityDeps,
   type OidcProvider,
@@ -9,13 +20,24 @@ import {
 import {
   createCatalogSkillReader,
   createCatalogSubagentReader,
+  createInMemorySearch,
   createPgSearch,
+  DisabledEmbedder,
   type Embedder,
+  indexSkill,
+  indexSubagent,
   OpenAiCompatibleEmbedder,
   type SearchDeps,
+  searchEventHandlers,
   TransformersEmbedder,
 } from '../modules/search/index.ts';
-import { type AuditLog, type Clock, systemClock } from '../shared-kernel/index.ts';
+import {
+  type AuditLog,
+  type Clock,
+  type DomainEvent,
+  errorFields,
+  systemClock,
+} from '../shared-kernel/index.ts';
 import { PgAuditLog } from './audit.ts';
 import type { Config } from './config.ts';
 import type { Sql } from './db.ts';
@@ -25,10 +47,17 @@ export type Container = {
   catalog: CatalogDeps;
   identity: IdentityDeps;
   search: SearchDeps;
+  /** Localhost agent workbench (profiles, terminals, background processes, browser); undefined in Postgres mode. */
+  agents?: AgentsDeps & { close: () => Promise<void> };
+  /** Localhost plugins hub & unified MCP gateway; undefined in Postgres mode. */
+  plugins?: PluginsDeps & { close: () => Promise<void> };
   audit: AuditLog;
   logger: Logger;
   config: Config;
-  sql: Sql;
+  /** Undefined when running in zero-config in-memory mode (no DATABASE_URL). */
+  sql?: Sql;
+  /** True when running with in-memory adapters rather than PostgreSQL. */
+  inMemory?: boolean;
 };
 
 export type ContainerOptions = {
@@ -37,6 +66,12 @@ export type ContainerOptions = {
   clock?: Clock;
   /** Replaces the OIDC provider built from `config.oidc` (tests); ignored without `config.oidc`. */
   oidc?: OidcProvider;
+  /** Local data directory for JSON + blob file persistence when DATABASE_URL is unset. */
+  dataDir?: string;
+  /** Workspace root directory for local terminal sessions and background processes. */
+  workspaceRoot?: string;
+  /** Deterministic local user pre-seeded in local no-auth mode so version author lookups resolve across restarts. */
+  localUser?: { id: string; login: string; role: 'admin' | 'member' };
 };
 
 /** The provider sends the browser back here after single sign-on. */
@@ -104,4 +139,94 @@ export function buildContainer(config: Config, sql: Sql, opts: ContainerOptions 
     minSimilarity: config.searchMinSimilarity,
   };
   return { catalog, identity, search, audit, logger, config, sql };
+}
+
+/** In-memory composition root used when DATABASE_URL is not configured. */
+export function buildInMemoryContainer(config: Config, opts: ContainerOptions = {}): Container {
+  const audit: AuditLog = {
+    record: async () => undefined,
+  };
+  const clock = opts.clock ?? systemClock;
+  const logger = opts.logger ?? createLogger(config.logLevel);
+
+  let handlers: Record<string, (payload: Record<string, unknown>) => Promise<void>> = {};
+  const dispatch = (events: DomainEvent[]): void => {
+    for (const event of events) {
+      const handler = handlers[event.type];
+      if (!handler) continue;
+      handler(event.payload).catch((error: unknown) => {
+        logger.warn({ err: errorFields(error), event: event.type }, 'in-memory event failed');
+      });
+    }
+  };
+
+  const catalogStore = opts.dataDir
+    ? createFileCatalog(opts.dataDir, dispatch)
+    : createInMemoryCatalog(dispatch);
+  const catalog: CatalogDeps = {
+    ...catalogStore,
+    hasher: nodeHasher,
+    ids: { uuid: () => randomUUID() },
+    clock,
+    audit,
+  };
+  const identity: IdentityDeps = {
+    ...createInMemoryIdentity(opts.localUser),
+    sso: ssoDeps(config, logger, opts.oidc),
+    audit,
+    clock,
+  };
+  const search: SearchDeps = {
+    ...createInMemorySearch(),
+    embedder: opts.embedder ?? new DisabledEmbedder(),
+    skills: createCatalogSkillReader(catalog),
+    subagents: createCatalogSubagentReader(catalog),
+    minSimilarity: config.searchMinSimilarity,
+  };
+  handlers = searchEventHandlers(search);
+
+  const agents = createLocalAgents({
+    workspaceRoot: opts.workspaceRoot ?? process.cwd(),
+    ...(opts.dataDir ? { dataDir: opts.dataDir } : {}),
+    clock,
+  });
+
+  const actorId = opts.localUser?.id ?? '00000000-0000-4000-8000-000000000001';
+  const encoder = new TextEncoder();
+  const plugins = createLocalPlugins({
+    workspaceRoot: opts.workspaceRoot ?? process.cwd(),
+    gatewayUrl: `${config.publicUrl.replace(/\/+$/, '')}/mcp`,
+    ...(opts.dataDir ? { dataDir: opts.dataDir } : {}),
+    clock,
+    catalogSync: {
+      syncSkill: async (slug, skillMd) => {
+        const res = await createSkill(catalog, {
+          slug,
+          folder: 'general',
+          files: [{ path: 'SKILL.md', bytes: encoder.encode(skillMd) }],
+          actorId,
+          message: 'Imported from plugin bundle',
+          source: null,
+          sourceCommit: null,
+        });
+        if (!res.ok) return false;
+        await indexSkill(search, { slug: res.value.slug });
+        return true;
+      },
+      syncSubagent: async (slug, content) => {
+        const res = await createSubagent(catalog, {
+          slug,
+          folder: 'general',
+          content,
+          actorId,
+          message: 'Imported from plugin bundle',
+        });
+        if (!res.ok) return false;
+        await indexSubagent(search, { slug: res.value.slug });
+        return true;
+      },
+    },
+  });
+
+  return { catalog, identity, search, agents, plugins, audit, logger, config, inMemory: true };
 }

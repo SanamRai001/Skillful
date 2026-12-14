@@ -23,7 +23,8 @@ export type CatalogErrorCode =
   | 'subagent_not_found'
   | 'subagent_exists'
   | 'subagent_archived'
-  | 'unknown_skill';
+  | 'unknown_skill'
+  | 'not_archived';
 
 export class CatalogError extends DomainError {
   declare readonly code: CatalogErrorCode;

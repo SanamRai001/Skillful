@@ -119,6 +119,42 @@ export class PgFolderRepository implements FolderRepository {
       }, Promise.resolve());
     });
   }
+
+  async deleteWithArchived(
+    folderId: string,
+  ): Promise<{ deletedSkills: number; deletedSubagents: number }> {
+    return this.sql.begin(async (tx) => {
+      const [row] = await tx<{ slug: string; status: FolderStatus }[]>`
+        select slug, status from catalog.folders where id = ${folderId} for update`;
+      if (!row) throw new CatalogError('folder_not_found', `folder ${folderId} not found`);
+      if (row.status !== 'archived') {
+        throw new CatalogError(
+          'not_archived',
+          `folder "${row.slug}" must be archived before deleting`,
+        );
+      }
+      const activeSkills = await tx<{ id: string }[]>`
+        select id from catalog.skills where folder_id = ${folderId} and status = 'active'`;
+      const activeSubagents = await tx<{ id: string }[]>`
+        select id from catalog.subagents where folder_id = ${folderId} and status = 'active'`;
+      if (activeSkills.length > 0 || activeSubagents.length > 0) {
+        throw new CatalogError('not_archived', `folder "${row.slug}" still contains active items`);
+      }
+      await tx`delete from catalog.version_files
+        where skill_id in (select id from catalog.skills where folder_id = ${folderId})`;
+      await tx`delete from catalog.skill_sources
+        where skill_id in (select id from catalog.skills where folder_id = ${folderId})`;
+      await tx`delete from catalog.skill_versions
+        where skill_id in (select id from catalog.skills where folder_id = ${folderId})`;
+      const removedSkills = await tx`delete from catalog.skills where folder_id = ${folderId}`;
+      await tx`delete from catalog.subagent_versions
+        where subagent_id in (select id from catalog.subagents where folder_id = ${folderId})`;
+      const removedSubagents =
+        await tx`delete from catalog.subagents where folder_id = ${folderId}`;
+      await tx`delete from catalog.folders where id = ${folderId}`;
+      return { deletedSkills: removedSkills.count, deletedSubagents: removedSubagents.count };
+    });
+  }
 }
 
 function sameIds(locked: { id: string }[], given: { id: string }[]): boolean {

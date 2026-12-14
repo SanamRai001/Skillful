@@ -131,6 +131,42 @@ export interface Config {
   oidc?: OidcConfig;
 }
 
+export type RuntimeConfig = {
+  config: Config;
+  inMemory: boolean;
+  /** Local disk persistence directory when DATABASE_URL is unset. */
+  dataDir?: string;
+  /** True when PUBLIC_URL was defaulted rather than explicitly configured. */
+  dynamicOrigin: boolean;
+};
+
+/**
+ * Runtime loader for the HTTP server entry point: uses PostgreSQL when DATABASE_URL is set,
+ * otherwise runs in auth-free local mode persisted to a local `.data` directory.
+ */
+export function loadRuntimeConfigOrExit(env: NodeJS.ProcessEnv): RuntimeConfig {
+  const hasDb = typeof env['DATABASE_URL'] === 'string' && env['DATABASE_URL'].trim() !== '';
+  if (hasDb) {
+    return { config: loadConfigOrExit(env), inMemory: false, dynamicOrigin: false };
+  }
+  const hasPublicUrl = typeof env['PUBLIC_URL'] === 'string' && env['PUBLIC_URL'].trim() !== '';
+  const fallbackPublicUrl = env['APP_URL']?.trim() || `http://localhost:${env['PORT'] || '3000'}`;
+  const dataDir = env['DATA_DIR']?.trim() || '.data';
+  const merged: NodeJS.ProcessEnv = {
+    ...env,
+    DATABASE_URL: 'file://local',
+    PUBLIC_URL: hasPublicUrl ? env['PUBLIC_URL'] : fallbackPublicUrl,
+    COOKIE_SECURE: env['COOKIE_SECURE'] || 'false',
+    TRUST_PROXY: env['TRUST_PROXY'] || 'true',
+  };
+  return {
+    config: loadConfigOrExit(merged),
+    inMemory: true,
+    dataDir,
+    dynamicOrigin: true,
+  };
+}
+
 /** loadConfig for entry points: on bad env print the ConfigError message (no stack) and exit 1. */
 export function loadConfigOrExit(env: NodeJS.ProcessEnv): Config {
   try {

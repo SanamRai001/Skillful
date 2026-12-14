@@ -5,10 +5,11 @@ import { PgFolderRepository } from './infrastructure/pg-folder-repository.ts';
 import { PgSkillRepository } from './infrastructure/pg-skill-repository.ts';
 import { PgSubagentRepository } from './infrastructure/pg-subagent-repository.ts';
 
-export { archiveSkill, restoreSkill } from './application/commands/archive.ts';
+export { archiveSkill, deleteSkill, restoreSkill } from './application/commands/archive.ts';
 export {
   archiveSubagent,
   createSubagent,
+  deleteSubagent,
   moveSubagent,
   publishSubagent,
   restoreSubagent,
@@ -18,6 +19,7 @@ export { createSkill } from './application/commands/create-skill.ts';
 export {
   archiveFolder,
   createFolder,
+  deleteFolder,
   restoreFolder,
   updateFolder,
 } from './application/commands/folders.ts';
@@ -44,6 +46,9 @@ export {
 } from './application/queries/subagents.ts';
 export { CatalogError, type CatalogErrorCode } from './domain/errors.ts';
 export { nodeHasher } from './infrastructure/node-hasher.ts';
+
+export { createFileCatalog } from './infrastructure/file-catalog.ts';
+export { createInMemoryCatalog } from './infrastructure/in-memory-catalog.ts';
 
 export function createPgCatalog(
   sql: Sql,

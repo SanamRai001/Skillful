@@ -1,12 +1,12 @@
 import { SkillStatusFilter, type SkillSummary } from '@skills/contracts';
-import { LibraryIcon, PlusIcon, SearchIcon, SearchXIcon } from 'lucide-react';
+import { LibraryIcon, PlusIcon, SearchIcon, SearchXIcon, UploadIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useFolders, useSkills } from '@/api/queries.ts';
 import { EmptyState } from '@/components/EmptyState.tsx';
 import { ErrorAlert } from '@/components/ErrorAlert.tsx';
 import { Badge } from '@/components/ui/badge';
-import { buttonVariants } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -19,6 +19,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { formatDateTime, formatRelative } from '@/lib/format.ts';
 import { strings } from '@/strings.ts';
+import { ImportSkillDialog } from './ImportSkillDialog.tsx';
 
 /** Pause after the last keystroke before the search request goes out. */
 const SEARCH_DEBOUNCE_MS = 250;
@@ -40,7 +41,7 @@ function SkillRow({ skill }: { skill: SkillSummary }) {
           )}
         </span>
         <span className="line-clamp-2 text-sm text-muted-foreground">{skill.description}</span>
-        <span className="flex gap-3 text-xs text-muted-foreground">
+        <span className="flex gap-3 text-xs text-muted-foreground tabular-nums">
           <span>{skill.folder.name}</span>
           <span>{strings.skills.version(skill.version)}</span>
           <time dateTime={skill.updatedAt} title={formatDateTime(skill.updatedAt)}>
@@ -70,6 +71,7 @@ export function SkillsListPage() {
   const q = (params.get('q') ?? '').trim();
   const folder = params.get('folder') ?? '';
   const [text, setText] = useState(params.get('q') ?? '');
+  const [importing, setImporting] = useState(false);
 
   // The URL (and so the query) follows the input after a pause, not per keystroke.
   useEffect(() => {
@@ -175,11 +177,24 @@ export function SkillsListPage() {
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold">{strings.skills.title}</h1>
-        <Link to={newSkillHref} className={buttonVariants()}>
-          <PlusIcon aria-hidden />
-          {strings.skills.create}
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" onClick={() => setImporting(true)}>
+            <UploadIcon aria-hidden />
+            {strings.skills.import}
+          </Button>
+          <Link to={newSkillHref} className={buttonVariants()}>
+            <PlusIcon aria-hidden />
+            {strings.skills.create}
+          </Link>
+        </div>
       </div>
+      {importing && (
+        <ImportSkillDialog
+          open={importing}
+          onOpenChange={setImporting}
+          defaultFolder={folder || undefined}
+        />
+      )}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative flex-1">
           <SearchIcon

@@ -149,6 +149,13 @@ export class PgSubagentRepository implements SubagentRepository {
     }
   }
 
+  async delete(id: string): Promise<void> {
+    await this.sql.begin(async (tx) => {
+      await tx`delete from catalog.subagent_versions where subagent_id = ${id}`;
+      await tx`delete from catalog.subagents where id = ${id} and status = 'archived'`;
+    });
+  }
+
   private async hydrate(row: SubagentRow): Promise<Subagent> {
     const latest = await this.getVersion(row.id, row.current_version);
     if (!latest) throw new Error(`subagent ${row.id} has no version ${row.current_version}`);

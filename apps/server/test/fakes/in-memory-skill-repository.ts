@@ -118,6 +118,21 @@ export class InMemorySkillRepository implements SkillRepository, BlobStore {
     this.outbox.push(...events);
   }
 
+  async delete(id: string): Promise<void> {
+    this.rows.delete(id);
+  }
+
+  deleteInFolder(folderId: string): number {
+    let count = 0;
+    for (const [id, row] of this.rows) {
+      if (row.folderId === folderId) {
+        this.rows.delete(id);
+        count++;
+      }
+    }
+    return count;
+  }
+
   /** Throws what PgSkillRepository's save would, before anything is written. */
   check(skill: Skill, events: DomainEvent[]): void {
     const created = isNewVersion(skill, events);

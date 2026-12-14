@@ -1,8 +1,16 @@
-import { FolderInputIcon, HistoryIcon, PencilIcon } from 'lucide-react';
+import {
+  CopyIcon,
+  DownloadIcon,
+  FolderInputIcon,
+  HistoryIcon,
+  PencilIcon,
+  Trash2Icon,
+} from 'lucide-react';
 import { useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { isApiError } from '@/api/errors.ts';
-import { useSubagent } from '@/api/queries.ts';
+import { useDeleteSubagent, useSubagent } from '@/api/queries.ts';
+import { ConfirmDialog } from '@/components/ConfirmDialog.tsx';
 import { CopyField } from '@/components/CopyField.tsx';
 import { EmptyState } from '@/components/EmptyState.tsx';
 import { ErrorAlert } from '@/components/ErrorAlert.tsx';
@@ -11,6 +19,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { formatDateTime, formatRelative } from '@/lib/format.ts';
 import { withoutFrontMatter } from '@/lib/frontMatter.ts';
+import { notify } from '@/lib/notify.ts';
 import { parseVersion } from '@/lib/versionParam.ts';
 import { strings } from '@/strings.ts';
 import { ArchiveButton } from '@/skills/ArchiveButton.tsx';
@@ -20,9 +29,11 @@ import { MoveSkillDialog } from '@/skills/MoveSkillDialog.tsx';
 /** `/subagents/:slug[?version=N]`: header with actions, model, tools, skills, the rendered prompt. */
 export function SubagentPage() {
   const { slug = '' } = useParams();
+  const navigate = useNavigate();
   const [params] = useSearchParams();
   const version = parseVersion(params.get('version'));
   const subagent = useSubagent(slug, version);
+  const remove = useDeleteSubagent(slug);
   const [moving, setMoving] = useState(false);
 
   if (subagent.isError) {
@@ -43,16 +54,35 @@ export function SubagentPage() {
   const archived = data.status === 'archived';
   const base = `/subagents/${encodeURIComponent(data.slug)}`;
 
+  async function copyMarkdown() {
+    try {
+      await navigator.clipboard.writeText(data.content);
+      notify.success(strings.copy.copied);
+    } catch {
+      notify.error(strings.copy.failed);
+    }
+  }
+
+  function exportMarkdown() {
+    const blob = new Blob([data.content], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${data.slug}-SUBAGENT.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
       <header className="flex flex-col gap-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl font-semibold break-words">{data.name}</h1>
+              <h1 className="text-2xl font-semibold tracking-tight break-words">{data.name}</h1>
               {archived && <Badge variant="secondary">{strings.subagent.archivedBadge}</Badge>}
             </div>
-            <p className="flex flex-wrap gap-x-3 text-sm text-muted-foreground">
+            <p className="flex flex-wrap gap-x-3 text-sm text-muted-foreground tabular-nums">
               <Link
                 to={`/subagents?folder=${encodeURIComponent(data.folder.slug)}${archived ? '&status=archived' : ''}`}
                 className="underline-offset-2 hover:underline"
@@ -67,6 +97,14 @@ export function SubagentPage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" onClick={() => void copyMarkdown()}>
+              <CopyIcon aria-hidden />
+              {strings.subagent.copyMarkdown}
+            </Button>
+            <Button type="button" variant="outline" onClick={exportMarkdown}>
+              <DownloadIcon aria-hidden />
+              {strings.subagent.exportMarkdown}
+            </Button>
             {!archived && (
               <Link to={`${base}/edit`} className={buttonVariants({ variant: 'outline' })}>
                 <PencilIcon aria-hidden />
@@ -89,6 +127,25 @@ export function SubagentPage() {
               archived={archived}
               folder={data.folder}
             />
+            {archived && (
+              <ConfirmDialog
+                trigger={
+                  <Button type="button" variant="destructive">
+                    <Trash2Icon aria-hidden />
+                    {strings.subagent.delete}
+                  </Button>
+                }
+                title={strings.subagent.deleteTitle(data.name)}
+                description={strings.subagent.deleteDescription}
+                confirmLabel={strings.subagent.delete}
+                destructive
+                onConfirm={async () => {
+                  await remove.mutateAsync();
+                  notify.success(strings.subagent.deleted);
+                  void navigate('/subagents?status=archived', { replace: true });
+                }}
+              />
+            )}
           </div>
         </div>
         {data.description && <p className="text-muted-foreground">{data.description}</p>}

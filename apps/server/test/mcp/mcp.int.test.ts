@@ -340,12 +340,14 @@ describe.each<Era>(['legacy', 'modern'])('MCP tools (%s era)', (era) => {
     expect(client.getProtocolEra()).toBe(era);
   });
 
-  it('exposes get_skill, list_folders and search_skills, with the server instructions', async () => {
+  it('exposes read-only skill, subagent, and folder tools with the server instructions', async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).toSorted()).toEqual([
       'get_skill',
+      'get_subagent',
       'list_folders',
       'search_skills',
+      'search_subagents',
     ]);
     expect(client.getInstructions()).toBe(SERVER_INSTRUCTIONS);
     expect(SERVER_INSTRUCTIONS).toContain('list_folders');

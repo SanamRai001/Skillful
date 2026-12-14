@@ -67,6 +67,8 @@ export interface SkillRepository {
    * archived one folder_archived (so a skill never lands active in a folder being archived).
    */
   save(skill: Skill, blobs: Map<string, Uint8Array>): Promise<void>;
+  /** Permanently deletes an archived skill and its version metadata. */
+  delete(id: string): Promise<void>;
 }
 
 export interface SubagentRepository {
@@ -86,6 +88,8 @@ export interface SubagentRepository {
    * (folder_not_found / folder_archived). `blobs` holds the SUBAGENT.md of a new version.
    */
   save(subagent: Subagent, blobs: Map<string, Uint8Array>): Promise<void>;
+  /** Permanently deletes an archived subagent and its version metadata. */
+  delete(id: string): Promise<void>;
 }
 
 export interface FolderRepository {
@@ -108,6 +112,13 @@ export interface FolderRepository {
    * outbox.
    */
   archiveWithSkills(folder: Folder, skills: Skill[], subagents: Subagent[]): Promise<void>;
+  /**
+   * Permanently deletes an archived folder along with its archived skills and subagents.
+   * Throws CatalogError not_archived if the folder or any item inside it is still active.
+   */
+  deleteWithArchived(
+    folderId: string,
+  ): Promise<{ deletedSkills: number; deletedSubagents: number }>;
 }
 
 export interface BlobStore {

@@ -1,10 +1,11 @@
 import type { SkillView } from '@skills/contracts';
-import { DownloadIcon } from 'lucide-react';
+import { CopyIcon, DownloadIcon } from 'lucide-react';
 import { fileUrl, MAX_INLINE_FILE_BYTES, useSkillFile } from '@/api/queries.ts';
 import { ErrorAlert } from '@/components/ErrorAlert.tsx';
-import { buttonVariants } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatBytes } from '@/lib/format.ts';
+import { notify } from '@/lib/notify.ts';
 import { strings } from '@/strings.ts';
 
 export interface FileViewProps {
@@ -15,19 +16,44 @@ export interface FileViewProps {
 }
 
 /**
- * One skill file: text in a monospace block; a binary file or one over 1 MiB is not fetched,
- * only its size and a "Download" link are shown.
+ * One skill file: text in a monospace block with copy/download actions; a binary file or one over
+ * 1 MiB is not fetched, only its size and a "Download" link are shown.
  */
 export function FileView({ slug, file, version }: FileViewProps) {
   const inline = !file.binary && file.size <= MAX_INLINE_FILE_BYTES;
   const content = useSkillFile(slug, file.path, version, inline);
   const href = fileUrl(slug, file.path, version);
 
+  async function copyContent() {
+    if (content.data === undefined) return;
+    try {
+      await navigator.clipboard.writeText(content.data);
+      notify.success(strings.copy.copied);
+    } catch {
+      notify.error(strings.copy.failed);
+    }
+  }
+
   return (
     <section aria-label={file.path} className="flex min-w-0 flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="truncate font-mono text-sm font-medium">{file.path}</h2>
-        <span className="text-xs text-muted-foreground">{formatBytes(file.size)}</span>
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {formatBytes(file.size)}
+          </span>
+          {inline && content.data !== undefined && content.data !== '' && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void copyContent()}
+            >
+              <CopyIcon aria-hidden />
+              {strings.skill.copyFile}
+            </Button>
+          )}
+        </div>
       </div>
       {!inline ? (
         <div className="flex flex-col items-start gap-3 rounded-lg border p-4">

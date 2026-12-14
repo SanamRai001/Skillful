@@ -16,6 +16,7 @@ import { limitBody } from '../../../../platform/http/security.ts';
 import {
   archiveSubagent,
   createSubagent,
+  deleteSubagent,
   moveSubagent,
   publishSubagent,
   restoreSubagent,
@@ -125,6 +126,15 @@ export function subagentRoutes(deps: CatalogDeps, search: SearchSlugs, logins: L
         await restoreSubagent(deps, {
           slug: c.req.param('slug'),
           ...(folder === undefined ? {} : { folder }),
+          actorId: c.get('principal').userId,
+        }),
+      );
+      return c.body(null, 204);
+    })
+    .delete('/:slug', async (c) => {
+      unwrap(
+        await deleteSubagent(deps, {
+          slug: c.req.param('slug'),
           actorId: c.get('principal').userId,
         }),
       );

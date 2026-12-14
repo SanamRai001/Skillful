@@ -3,7 +3,10 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { type Context, Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
+import { agentRoutes } from '../../modules/agents/interfaces/http/agents.ts';
+import { pluginRoutes } from '../../modules/plugins/interfaces/http/plugins.ts';
 import { folderRoutes } from '../../modules/catalog/interfaces/http/folders.ts';
+import { libraryRoutes } from '../../modules/catalog/interfaces/http/library.ts';
 import { skillRoutes } from '../../modules/catalog/interfaces/http/skills.ts';
 import { subagentRoutes } from '../../modules/catalog/interfaces/http/subagents.ts';
 import { authRoutes, PUBLIC_AUTH_PATHS } from '../../modules/identity/interfaces/http/auth.ts';
@@ -13,8 +16,8 @@ import {
 } from '../../modules/identity/interfaces/http/session.ts';
 import { tokenRoutes } from '../../modules/identity/interfaces/http/tokens.ts';
 import { userRoutes } from '../../modules/identity/interfaces/http/users.ts';
-import { loginsByIds } from '../../modules/identity/index.ts';
-import { searchSkills, searchSubagents } from '../../modules/search/index.ts';
+import { loginsByIds, type Principal } from '../../modules/identity/index.ts';
+import { reindexAll, searchSkills, searchSubagents } from '../../modules/search/index.ts';
 import { DomainError, errorFields } from '../../shared-kernel/index.ts';
 import type { Container } from '../container.ts';
 import { mcpRoute } from '../mcp/server.ts';
@@ -32,12 +35,21 @@ export type HttpAppOptions = {
   remoteAddress?: (c: Context) => string;
   /** Built UI; defaults to apps/web/dist. Not served when the directory is missing. */
   webRoot?: string;
+  /** Relaxes CSP frame-ancestors so the UI can render inside preview iframes. */
+  allowIframe?: boolean;
+  /** Accepts same-host Origin headers in addition to PUBLIC_URL (when PUBLIC_URL is defaulted). */
+  allowDynamicOrigin?: boolean;
+  /** Allows cross-site session cookies (SameSite=None over HTTPS) for preview iframes. */
+  allowCrossSiteCookie?: boolean;
+  /** Localhost no-auth mode: authenticates requests without credentials as this local admin. */
+  localPrincipal?: Principal;
 };
 
 /** Routes that apply their own, larger body cap (after the session check). */
 const isUpload = (method: string, path: string): boolean =>
   (method === 'POST' && path === '/api/skills') ||
-  (method === 'PUT' && /^\/api\/skills\/[^/]+$/.test(path));
+  (method === 'PUT' && /^\/api\/skills\/[^/]+$/.test(path)) ||
+  (method === 'POST' && path === '/api/library/import');
 
 export type HttpApp = {
   app: Hono<AppEnv>;
@@ -69,7 +81,7 @@ export function createHttpApp(c: Container, opts: HttpAppOptions = {}): HttpApp 
     );
   });
   // 2. security headers  3. body limits  4. client IP  5. CSRF on mutating /api requests
-  app.use(securityHeaders());
+  app.use(securityHeaders(opts.allowIframe ? { allowIframe: true } : {}));
   app.use(defaultBodyLimit(isUpload));
   app.use(
     clientIp({
@@ -81,8 +93,14 @@ export function createHttpApp(c: Container, opts: HttpAppOptions = {}): HttpApp 
   app.use(
     csrf(config.publicUrl, {
       // Authorization without the session cookie: the session middleware accepts only a token.
+      // In local no-auth mode, non-browser clients (CLI, curl) send neither Origin nor a cookie;
+      // any browser request with a mismatched Origin is still rejected.
       isTokenRequest: (ctx) =>
-        ctx.req.header('authorization') !== undefined && !hasSessionCookie(ctx),
+        (ctx.req.header('authorization') !== undefined && !hasSessionCookie(ctx)) ||
+        (opts.localPrincipal !== undefined &&
+          ctx.req.header('origin') === undefined &&
+          !hasSessionCookie(ctx)),
+      ...(opts.allowDynamicOrigin ? { allowDynamicOrigin: true } : {}),
     }),
   );
 
@@ -99,15 +117,16 @@ export function createHttpApp(c: Container, opts: HttpAppOptions = {}): HttpApp 
       : ctx.text('Not found', 404),
   );
 
-  // Liveness = the database only (R17). The embedding model is deliberately not checked:
-  // without it search degrades to full-text, so the app stays healthy.
+  // Liveness = the database only (R17). In in-memory preview mode (no sql), the process is healthy.
   app.get('/healthz', async (ctx) => {
+    const sql = c.sql;
+    if (!sql) return ctx.text('ok', 200);
     let timer: NodeJS.Timeout | undefined;
     try {
       const timeout = new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error('healthz timeout')), HEALTHZ_TIMEOUT_MS);
       });
-      await Promise.race([c.sql`select 1`, timeout]);
+      await Promise.race([sql`select 1`, timeout]);
       return ctx.text('ok', 200);
     } catch {
       return ctx.text('fail', 503);
@@ -117,11 +136,18 @@ export function createHttpApp(c: Container, opts: HttpAppOptions = {}): HttpApp 
   });
 
   // Every /api route except login, logout, the auth config and single sign-on needs a session
-  // or a Bearer token (ADR 0008).
+  // or a Bearer token (ADR 0008) — except in auth-free local mode (`opts.localPrincipal`).
   const session = requireSessionOrToken(c.identity);
-  app.use('/api/*', (ctx, next) =>
-    PUBLIC_AUTH_PATHS.has(ctx.req.path) ? next() : session(ctx, next),
-  );
+  const localPrincipal = opts.localPrincipal;
+  app.use('/api/*', (ctx, next) => {
+    if (PUBLIC_AUTH_PATHS.has(ctx.req.path)) return next();
+    if (localPrincipal && ctx.req.header('authorization') === undefined) {
+      ctx.set('principal', localPrincipal);
+      ctx.set('authVia', 'session');
+      return next();
+    }
+    return session(ctx, next);
+  });
   const slugsBy = (searchKind: typeof searchSkills) => async (query: string, folders?: string[]) =>
     (
       await searchKind(c.search, {
@@ -134,6 +160,8 @@ export function createHttpApp(c: Container, opts: HttpAppOptions = {}): HttpApp 
     '/api/auth',
     authRoutes(c.identity, {
       cookieSecure: config.cookieSecure,
+      ...(opts.allowCrossSiteCookie ? { allowCrossSiteCookie: true } : {}),
+      ...(localPrincipal ? { noAuth: true } : {}),
       // The message may carry provider answers or user input: name and stack frames only.
       logError: (error, message) => logger.error({ err: errorFields(error) }, message),
     }),
@@ -142,11 +170,34 @@ export function createHttpApp(c: Container, opts: HttpAppOptions = {}): HttpApp 
   app.route('/api/skills', skillRoutes(c.catalog, slugsBy(searchSkills), logins));
   app.route('/api/subagents', subagentRoutes(c.catalog, slugsBy(searchSubagents), logins));
   app.route('/api/folders', folderRoutes(c.catalog));
+  app.route(
+    '/api/library',
+    libraryRoutes(
+      c.catalog,
+      c.inMemory ? async () => void (await reindexAll(c.search)) : undefined,
+    ),
+  );
+  if (c.agents) {
+    app.route('/api/agents', agentRoutes(c.agents));
+  }
+  if (c.plugins) {
+    app.route('/api/plugins', pluginRoutes(c.plugins));
+  }
   app.route('/api/tokens', tokenRoutes(c.identity, { publicUrl: config.publicUrl }));
   app.route('/api/users', userRoutes(c.identity));
 
-  // MCP: its own Host/Origin checks and Bearer auth; outside /api, so session and CSRF skip it.
-  const mcp = mcpRoute(c);
+  // MCP: its own Host/Origin checks and Bearer auth (or localPrincipal in auth-free local mode).
+  const mcp = mcpRoute(
+    c,
+    localPrincipal
+      ? {
+          localMode: {
+            principal: localPrincipal,
+            allowDynamicOrigin: opts.allowDynamicOrigin ?? false,
+          },
+        }
+      : {},
+  );
   app.all('/mcp', mcp.host, mcp.handle);
 
   const webRoot = opts.webRoot ?? DEFAULT_WEB_ROOT;
@@ -155,5 +206,10 @@ export function createHttpApp(c: Container, opts: HttpAppOptions = {}): HttpApp 
     app.use('/*', spaFallback(webRoot));
   }
 
-  return { app, close: mcp.close };
+  return {
+    app,
+    close: async () => {
+      await Promise.all([mcp.close(), c.agents?.close(), c.plugins?.close()]);
+    },
+  };
 }

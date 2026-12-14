@@ -1,14 +1,17 @@
 import { Navigate, Outlet, type RouteObject } from 'react-router';
+import { AgentsPage } from '@/agents/AgentsPage.tsx';
 import { AuthProvider } from '@/auth/AuthProvider.tsx';
 import { LoginPage } from '@/auth/LoginPage.tsx';
 import { RequireAdmin, RequireAuth } from '@/auth/RequireAuth.tsx';
 import { EmptyState } from '@/components/EmptyState.tsx';
+import { ConnectPage } from '@/connect/ConnectPage.tsx';
 import { EditorPage } from '@/editor/EditorPage.tsx';
 import { useSystemTheme } from '@/lib/useSystemTheme.ts';
 import { FolderFormPage } from '@/folders/FolderFormPage.tsx';
 import { FoldersPage } from '@/folders/FoldersPage.tsx';
 import { DiffPage } from '@/history/DiffView.tsx';
 import { HistoryPage } from '@/history/HistoryPage.tsx';
+import { PluginsPage } from '@/plugins/PluginsPage.tsx';
 import { SkillPage } from '@/skills/SkillPage.tsx';
 import { SkillsListPage } from '@/skills/SkillsListPage.tsx';
 import { SubagentDiffPage } from '@/subagents/SubagentDiffPage.tsx';
@@ -56,9 +59,12 @@ export const routes: RouteObject[] = [
               { path: 'subagents/:slug/edit', element: <SubagentEditorPage /> },
               { path: 'subagents/:slug/history', element: <SubagentHistoryPage /> },
               { path: 'subagents/:slug/diff', element: <SubagentDiffPage /> },
+              { path: 'agents', element: <AgentsPage /> },
+              { path: 'plugins', element: <PluginsPage /> },
               { path: 'folders', element: <FoldersPage /> },
               { path: 'folders/new', element: <FolderFormPage /> },
               { path: 'folders/:slug/edit', element: <FolderFormPage /> },
+              { path: 'connect', element: <ConnectPage /> },
               { path: 'tokens', element: <TokensPage /> },
               {
                 path: 'users',

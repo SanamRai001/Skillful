@@ -1,9 +1,11 @@
 import {
   ArchiveFolderResponse,
   AuthConfigResponse,
+  DeleteFolderResponse,
   FileDiff,
   FolderRef,
   FolderSummary,
+  LibraryImportResponse,
   SkillSummary,
   SkillView,
   SubagentDiff,
@@ -16,9 +18,10 @@ import {
   VersionSummary,
   type CreateFolderRequest,
   type CreateSubagentRequest,
+  type FolderStatusFilter,
+  type LibraryImportRequest,
   type PublishSubagentRequest,
   type RollbackRequest,
-  type FolderStatusFilter,
   type SkillStatusFilter,
   type UpdateFolderRequest,
 } from '@skills/contracts';
@@ -236,6 +239,15 @@ export function useRestoreFolder(slug: string) {
   });
 }
 
+/** `DELETE /api/folders/:slug`: permanently deletes an archived folder and its archived items. */
+export function useDeleteFolder(slug: string) {
+  const invalidate = useInvalidateLibrary();
+  return useMutation({
+    mutationFn: () => api.delete(folderPath(slug), DeleteFolderResponse),
+    onSuccess: () => invalidate(),
+  });
+}
+
 /** `POST /api/skills/:slug/move`. */
 export function useMoveSkill(slug: string) {
   const invalidate = useInvalidateSkill();
@@ -260,6 +272,15 @@ export function useSetArchived(slug: string) {
   return useMutation({
     mutationFn: (archived: boolean) =>
       api.post(`${skillPath(slug)}/${archived ? 'archive' : 'restore'}`),
+    onSuccess: () => invalidate(slug),
+  });
+}
+
+/** `DELETE /api/skills/:slug`: permanently deletes an archived skill. */
+export function useDeleteSkill(slug: string) {
+  const invalidate = useInvalidateSkill();
+  return useMutation({
+    mutationFn: () => api.delete(skillPath(slug)),
     onSuccess: () => invalidate(slug),
   });
 }
@@ -413,5 +434,37 @@ export function useMoveSubagent(slug: string) {
   return useMutation({
     mutationFn: (folder: string) => api.post(`${subagentPath(slug)}/move`, { folder }),
     onSuccess: () => invalidate(slug),
+  });
+}
+
+/** `DELETE /api/subagents/:slug`: permanently deletes an archived subagent. */
+export function useDeleteSubagent(slug: string) {
+  const invalidate = useInvalidateSubagent();
+  return useMutation({
+    mutationFn: () => api.delete(subagentPath(slug)),
+    onSuccess: () => invalidate(slug),
+  });
+}
+
+/** Invalidates all catalog lists and item views (used after backup import or MCP writes). */
+export function useInvalidateLibrary() {
+  const client = useQueryClient();
+  return () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: queryKeys.folders }),
+      client.invalidateQueries({ queryKey: queryKeys.skills }),
+      client.invalidateQueries({ queryKey: ['skill'] }),
+      client.invalidateQueries({ queryKey: queryKeys.subagents }),
+      client.invalidateQueries({ queryKey: ['subagent'] }),
+    ]);
+}
+
+/** `POST /api/library/import`: restores a validated JSON backup bundle. */
+export function useImportLibrary() {
+  const invalidate = useInvalidateLibrary();
+  return useMutation({
+    mutationFn: (body: LibraryImportRequest) =>
+      api.post('/api/library/import', body, LibraryImportResponse),
+    onSuccess: () => invalidate(),
   });
 }

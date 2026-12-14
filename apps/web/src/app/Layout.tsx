@@ -6,11 +6,17 @@ import {
   LibraryIcon,
   LogOutIcon,
   MenuIcon,
+  MoonIcon,
+  PlugIcon,
+  PuzzleIcon,
+  SunIcon,
+  TerminalIcon,
   UsersIcon,
   type LucideIcon,
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router';
+import { useAuthConfig } from '@/api/queries.ts';
 import { notify } from '@/lib/notify.ts';
 import { useAuth } from '@/auth/AuthProvider.tsx';
 import { ConfirmDialog } from '@/components/ConfirmDialog.tsx';
@@ -23,6 +29,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { useHasUnsavedChanges } from '@/lib/unsavedChanges.ts';
+import { useTheme } from '@/lib/useSystemTheme.ts';
 import { strings } from '@/strings.ts';
 
 interface NavItem {
@@ -30,20 +37,28 @@ interface NavItem {
   label: string;
   icon: LucideIcon;
   adminOnly?: boolean;
+  authOnly?: boolean;
+  localOnly?: boolean;
 }
 
 const NAV: NavItem[] = [
   { to: '/skills', label: strings.nav.skills, icon: LibraryIcon },
   { to: '/subagents', label: strings.nav.subagents, icon: BotIcon },
+  { to: '/agents', label: strings.nav.agents, icon: TerminalIcon, localOnly: true },
+  { to: '/plugins', label: strings.nav.plugins, icon: PuzzleIcon, localOnly: true },
   { to: '/folders', label: strings.nav.folders, icon: FolderIcon },
-  { to: '/tokens', label: strings.nav.tokens, icon: KeyRoundIcon },
-  { to: '/users', label: strings.nav.users, icon: UsersIcon, adminOnly: true },
+  { to: '/connect', label: strings.nav.connect, icon: PlugIcon, localOnly: true },
+  { to: '/tokens', label: strings.nav.tokens, icon: KeyRoundIcon, authOnly: true },
+  { to: '/users', label: strings.nav.users, icon: UsersIcon, adminOnly: true, authOnly: true },
 ];
 
-/** Section list, the signed-in login and "Sign out"; shared by the sidebar and the mobile sheet. */
+/** Section list, theme toggle, and (when auth is enabled) the account menu. */
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { me, logout } = useAuth();
+  const authConfig = useAuthConfig();
+  const { theme, toggleTheme } = useTheme();
   const { pathname } = useLocation();
+  const localMode = authConfig.data?.method === 'none';
   const isAdmin = me?.role === 'admin';
   // An editor with unsaved changes: "Sign out" asks first, like leaving the page would.
   const unsaved = useHasUnsavedChanges();
@@ -58,11 +73,18 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
     }
   }
 
+  const visibleNav = NAV.filter((item) => {
+    if (item.localOnly && !localMode) return false;
+    if (item.authOnly && localMode) return false;
+    if (item.adminOnly && !isAdmin) return false;
+    return true;
+  });
+
   return (
     <div className="flex h-full flex-col gap-4 p-3">
-      <div className="px-2.5 pt-1 text-lg font-semibold">{strings.app.title}</div>
+      <div className="px-2.5 pt-1 text-lg font-semibold tracking-tight">{strings.app.title}</div>
       <nav aria-label={strings.nav.label} className="flex flex-col gap-1">
-        {NAV.filter((item) => isAdmin || !item.adminOnly).map(({ to, label, icon: Icon }) => {
+        {visibleNav.map(({ to, label, icon: Icon }) => {
           const active = pathname === to || pathname.startsWith(`${to}/`);
           return (
             // A real link styled as `Button` (ghost / secondary when active): Base UI's Button
@@ -83,28 +105,46 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           );
         })}
       </nav>
-      <div className="mt-auto">
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="ghost" className="w-full justify-start" />}>
-            <CircleUserIcon aria-hidden />
-            <span className="truncate">{me?.login}</span>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent side="top">
-            <DropdownMenuItem onClick={() => (unsaved ? setConfirmLogout(true) : void onLogout())}>
-              <LogOutIcon aria-hidden />
-              {strings.nav.logout}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <ConfirmDialog
-          open={confirmLogout}
-          onOpenChange={setConfirmLogout}
-          title={strings.editor.leaveTitle}
-          description={strings.editor.leaveDescription}
-          confirmLabel={strings.nav.logout}
-          destructive
-          onConfirm={onLogout}
-        />
+      <div className="mt-auto flex flex-col gap-1 border-t pt-3">
+        <Button
+          type="button"
+          variant="ghost"
+          className="w-full justify-start"
+          aria-label={theme === 'dark' ? strings.theme.switchToLight : strings.theme.switchToDark}
+          onClick={toggleTheme}
+        >
+          {theme === 'dark' ? <SunIcon aria-hidden /> : <MoonIcon aria-hidden />}
+          <span>{theme === 'dark' ? strings.theme.light : strings.theme.dark}</span>
+        </Button>
+        {!localMode && (
+          <>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={<Button variant="ghost" className="w-full justify-start" />}
+              >
+                <CircleUserIcon aria-hidden />
+                <span className="truncate">{me?.login}</span>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="top">
+                <DropdownMenuItem
+                  onClick={() => (unsaved ? setConfirmLogout(true) : void onLogout())}
+                >
+                  <LogOutIcon aria-hidden />
+                  {strings.nav.logout}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <ConfirmDialog
+              open={confirmLogout}
+              onOpenChange={setConfirmLogout}
+              title={strings.editor.leaveTitle}
+              description={strings.editor.leaveDescription}
+              confirmLabel={strings.nav.logout}
+              destructive
+              onConfirm={onLogout}
+            />
+          </>
+        )}
       </div>
     </div>
   );

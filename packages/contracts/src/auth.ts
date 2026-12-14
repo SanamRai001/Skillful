@@ -16,8 +16,8 @@ export type Role = z.infer<typeof Role>;
 export const MeResponse = z.object({ login: z.string(), role: Role });
 export type MeResponse = z.infer<typeof MeResponse>;
 
-/** How people sign in to the web UI: a password form, or single sign-on through an OIDC provider. */
-export const AuthMethod = z.enum(['password', 'sso']);
+/** How people sign in to the web UI: no auth (local mode), a password form, or OIDC SSO. */
+export const AuthMethod = z.enum(['none', 'password', 'sso']);
 export type AuthMethod = z.infer<typeof AuthMethod>;
 
 /** `GET /api/auth/config` (no session needed): what the login page should offer. */

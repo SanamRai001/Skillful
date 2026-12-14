@@ -6,6 +6,7 @@ import { readJson, readQuery } from '../../../../platform/http/request.ts';
 import {
   archiveFolder,
   createFolder,
+  deleteFolder,
   restoreFolder,
   updateFolder,
 } from '../../application/commands/folders.ts';
@@ -49,5 +50,12 @@ export function folderRoutes(deps: CatalogDeps) {
         }),
       );
       return c.body(null, 204);
+    })
+    .delete('/:slug', async (c) => {
+      const r = await deleteFolder(deps, {
+        slug: c.req.param('slug'),
+        actorId: c.get('principal').userId,
+      });
+      return c.json(unwrap(r));
     });
 }

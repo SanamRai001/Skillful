@@ -40,7 +40,7 @@ function SubagentRow({ subagent }: { subagent: SubagentSummary }) {
           )}
         </span>
         <span className="line-clamp-2 text-sm text-muted-foreground">{subagent.description}</span>
-        <span className="flex gap-3 text-xs text-muted-foreground">
+        <span className="flex gap-3 text-xs text-muted-foreground tabular-nums">
           <span>{subagent.folder.name}</span>
           <span>{subagent.model}</span>
           <span>{strings.subagents.version(subagent.version)}</span>
